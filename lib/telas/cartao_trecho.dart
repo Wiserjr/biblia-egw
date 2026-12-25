@@ -1,8 +1,10 @@
 import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
 
+import '../dados/ajustes.dart';
 import '../dados/biblioteca.dart';
 import '../dados/modelos.dart';
+import '../dados/realces_trecho.dart';
 import '../dados/referencias.dart';
 import '../dados/trechos.dart';
 import 'leitor_pdf.dart';
@@ -22,7 +24,11 @@ class CartaoTrecho extends StatefulWidget {
 
 class _CartaoTrechoState extends State<CartaoTrecho> {
   Future<String?>? _texto;
+  Future<MapaTrecho?>? _mapa;
   bool _expandido = false;
+
+  /// O que está selecionado agora no texto do trecho (vazio se nada).
+  TextSelection _selecao = const TextSelection.collapsed(offset: -1);
 
   @override
   void initState() {
@@ -33,6 +39,9 @@ class _CartaoTrechoState extends State<CartaoTrecho> {
   void _carregar() {
     if (Biblioteca.instancia.disponivel(widget.trecho.obra)) {
       _texto = Trechos.instancia.texto(widget.trecho);
+      _mapa = Trechos.instancia.mapa(widget.trecho).catchError((Object _) {
+        return null;
+      });
     }
   }
 
@@ -146,47 +155,168 @@ class _CartaoTrechoState extends State<CartaoTrecho> {
             ],
           );
         }
-        final longo = texto.length > 420;
-        return Column(
-          crossAxisAlignment: CrossAxisAlignment.start,
-          children: [
-            Text(
-              texto,
-              maxLines: _expandido ? null : 7,
-              overflow: _expandido ? null : TextOverflow.fade,
-              style: t.textTheme.bodyMedium?.copyWith(height: 1.5),
-            ),
-            Row(
-              children: [
-                if (longo)
-                  TextButton(
-                    onPressed: () => setState(() => _expandido = !_expandido),
-                    child: Text(_expandido ? 'Menos' : 'Ler tudo'),
-                  ),
-                const Spacer(),
-                IconButton(
-                  tooltip: 'Copiar com a referência',
-                  icon: const Icon(Icons.copy, size: 20),
-                  onPressed: () {
-                    Clipboard.setData(
-                      ClipboardData(
-                        text:
-                            '$texto\n— ${widget.trecho.obra.autor}, '
-                            '${widget.trecho.obra.titulo}, '
-                            'p. ${widget.trecho.paginaOriginal ?? widget.trecho.pagina + 1}',
-                      ),
-                    );
-                    ScaffoldMessenger.of(context).showSnackBar(
-                      const SnackBar(content: Text('Trecho copiado.')),
-                    );
-                  },
-                ),
-                _botaoAbrir(context),
-              ],
-            ),
-          ],
+        return FutureBuilder<MapaTrecho?>(
+          future: _mapa,
+          builder: (context, snapMapa) => ListenableBuilder(
+            listenable: Ajustes.instancia,
+            builder: (context, _) =>
+                _textoComRealces(context, texto, snapMapa.data),
+          ),
         );
       },
+    );
+  }
+
+  /// O texto do trecho com os realces que ele tem no livro. Selecionando um
+  /// pedaço, "Realçar" o marca no livro sem sair da Bíblia.
+  Widget _textoComRealces(
+    BuildContext context,
+    String texto,
+    MapaTrecho? mapa,
+  ) {
+    final t = Theme.of(context);
+    final estilo = t.textTheme.bodyMedium?.copyWith(height: 1.5);
+    final realces = mapa == null
+        ? const <(int, int, Realce)>[]
+        : mapa.noTexto(Ajustes.instancia.realces(widget.trecho.obra.id));
+    final partes = <InlineSpan>[];
+    var pos = 0;
+    for (final (ini, fim, r) in realces) {
+      if (fim <= pos) continue;
+      final a = ini < pos ? pos : ini;
+      if (a > pos) partes.add(TextSpan(text: texto.substring(pos, a)));
+      partes.add(
+        TextSpan(
+          text: texto.substring(a, fim),
+          style: TextStyle(
+            backgroundColor: coresMarcacao[r.cor % coresMarcacao.length],
+          ),
+        ),
+      );
+      pos = fim;
+    }
+    if (pos < texto.length) partes.add(TextSpan(text: texto.substring(pos)));
+    final span = TextSpan(style: estilo, children: partes);
+
+    final longo = texto.length > 420;
+    final recolhido = longo && !_expandido;
+    final selecionado =
+        mapa != null && !recolhido && _selecao.isValid && !_selecao.isCollapsed;
+    return Column(
+      crossAxisAlignment: CrossAxisAlignment.start,
+      children: [
+        if (recolhido)
+          // Recolhido, o texto não se seleciona (ficaria rolando dentro das
+          // 7 linhas): segurar o dedo abre o trecho todo.
+          GestureDetector(
+            onLongPress: () => setState(() => _expandido = true),
+            child: Text.rich(span, maxLines: 7, overflow: TextOverflow.fade),
+          )
+        else
+          SelectableText.rich(
+            span,
+            onSelectionChanged: (sel, _) {
+              final antes = !_selecao.isCollapsed && _selecao.isValid;
+              final agora = !sel.isCollapsed && sel.isValid;
+              _selecao = sel;
+              if (antes != agora) setState(() {});
+            },
+            contextMenuBuilder: (context, estado) {
+              final itens = [...estado.contextMenuButtonItems];
+              final sel = estado.textEditingValue.selection;
+              if (mapa != null && sel.isValid && !sel.isCollapsed) {
+                itens.insert(
+                  0,
+                  ContextMenuButtonItem(
+                    label: 'Realçar',
+                    onPressed: () {
+                      estado.hideToolbar();
+                      estado.userUpdateTextEditingValue(
+                        estado.textEditingValue.copyWith(
+                          selection: TextSelection.collapsed(offset: sel.end),
+                        ),
+                        SelectionChangedCause.toolbar,
+                      );
+                      _realcar(mapa, sel.start, sel.end);
+                    },
+                  ),
+                );
+              }
+              return AdaptiveTextSelectionToolbar.buttonItems(
+                anchors: estado.contextMenuAnchors,
+                buttonItems: itens,
+              );
+            },
+          ),
+        Row(
+          children: [
+            if (longo)
+              TextButton(
+                onPressed: () => setState(() => _expandido = !_expandido),
+                child: Text(_expandido ? 'Menos' : 'Ler tudo'),
+              ),
+            const Spacer(),
+            if (selecionado)
+              IconButton(
+                tooltip: 'Realçar a seleção (fica marcado no livro)',
+                icon: const Icon(Icons.border_color_outlined, size: 20),
+                onPressed: () => _realcar(mapa, _selecao.start, _selecao.end),
+              ),
+            IconButton(
+              tooltip: 'Copiar com a referência',
+              icon: const Icon(Icons.copy, size: 20),
+              onPressed: () {
+                Clipboard.setData(
+                  ClipboardData(
+                    text:
+                        '$texto\n— ${widget.trecho.obra.autor}, '
+                        '${widget.trecho.obra.titulo}, '
+                        'p. ${widget.trecho.paginaOriginal ?? widget.trecho.pagina + 1}',
+                  ),
+                );
+                ScaffoldMessenger.of(context).showSnackBar(
+                  const SnackBar(content: Text('Trecho copiado.')),
+                );
+              },
+            ),
+            _botaoAbrir(context),
+          ],
+        ),
+      ],
+    );
+  }
+
+  /// Escolhe a cor (ou tira o realce) e grava o trecho `[ini, fim)` do texto
+  /// como realce no livro, como se tivesse sido realçado no leitor de PDF.
+  Future<void> _realcar(MapaTrecho mapa, int ini, int fim) async {
+    final obra = widget.trecho.obra;
+    final existentes = Ajustes.instancia.realces(obra.id);
+    final sobrepostos = mapa.sobrepostos(existentes, ini, fim);
+    final escolha = await escolherCorRealce(
+      context,
+      podeTirar: sobrepostos.isNotEmpty,
+    );
+    if (escolha == null || !mounted) return;
+    setState(() => _selecao = const TextSelection.collapsed(offset: -1));
+    if (escolha < 0) {
+      Ajustes.instancia.trocarRealces(remover: sobrepostos);
+      return;
+    }
+    final r = mapa.realcar(obra.id, existentes, ini, fim, escolha);
+    if (r.adicionar.isEmpty) return;
+    Ajustes.instancia.trocarRealces(remover: r.remover, adicionar: r.adicionar);
+    final pagina = r.adicionar.first.pagina - 1;
+    ScaffoldMessenger.of(context).showSnackBar(
+      SnackBar(
+        content: Text(
+          'Realçado também no livro (${widget.trecho.referencia}). '
+          'Fica em Marcações, na aba Livros.',
+        ),
+        action: SnackBarAction(
+          label: 'Ver no livro',
+          onPressed: () => abrirObra(context, obra, pagina),
+        ),
+      ),
     );
   }
 

@@ -1,3 +1,7 @@
+## Bíblia de Estudo 1.16.0
+
+- **Realçar o texto de Ellen G. White sem sair da Bíblia.** No painel de estudo, ao lado do capítulo, toque em *Ler tudo* no trecho do livro e selecione só a parte que quiser (no PC, arrastando o mouse; no celular, segurando o dedo). Toque em **Realçar** no menu da seleção, ou no botão de marca-texto que aparece ao lado de *Copiar*, e escolha a cor. O trecho fica marcado ali no painel e **também na página do livro**, como se você o tivesse realçado lá: ao abrir o livro, ou ao voltar ao versículo, você vê o que já leu. Os realces feitos dentro do livro também aparecem no painel. Selecionando um trecho já realçado, dá para trocar a cor ou **Tirar realce**. Tudo fica em *Marcações*, na aba Livros, e vai na cópia de segurança e na nuvem, como os outros realces.
+
 ## Bíblia de Estudo 1.15.0
 
 - **A Bíblia narrada com voz neural.** Na ARA, *Ouvir o capítulo* passa a tocar pela internet uma narração com voz neural, bem mais natural que a voz do aparelho, como o YouVersion faz. O leitor acompanha o versículo narrado, e a velocidade, a pausa, o timer para dormir e a passagem para o próximo capítulo funcionam como antes. O app não fica maior: cada capítulo vem da internet na hora (cerca de 20 MB por hora de áudio). Sem internet, ou nos livros que ainda não foram narrados, quem lê é a voz do aparelho. Para desligar, use *Ajustes → Ouvir o capítulo → Narração com voz neural*. A narração vai sendo publicada livro a livro.
