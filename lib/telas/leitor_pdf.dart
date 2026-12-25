@@ -361,52 +361,9 @@ class _TelaPdfState extends State<TelaPdf> with WidgetsBindingObserver {
 
   Future<void> _realcar(List<PdfPageTextRange> trechos) async {
     final existentes = _sobrepostos(trechos);
-    final escolha = await showModalBottomSheet<int>(
-      context: context,
-      showDragHandle: true,
-      builder: (c) => SafeArea(
-        child: Column(
-          mainAxisSize: MainAxisSize.min,
-          children: [
-            Padding(
-              padding: const EdgeInsets.fromLTRB(16, 0, 16, 8),
-              child: Text(
-                'Realçar o trecho',
-                style: Theme.of(c).textTheme.titleMedium,
-              ),
-            ),
-            Padding(
-              padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 4),
-              child: Wrap(
-                children: [
-                  for (var i = 0; i < coresMarcacao.length; i++)
-                    Padding(
-                      padding: const EdgeInsets.all(6),
-                      child: InkWell(
-                        customBorder: const CircleBorder(),
-                        onTap: () => Navigator.pop(c, i),
-                        child: Container(
-                          width: 36,
-                          height: 36,
-                          decoration: BoxDecoration(
-                            color: coresMarcacao[i].withValues(alpha: 0.9),
-                            shape: BoxShape.circle,
-                          ),
-                        ),
-                      ),
-                    ),
-                ],
-              ),
-            ),
-            if (existentes.isNotEmpty)
-              ListTile(
-                leading: const Icon(Icons.format_color_reset_outlined),
-                title: const Text('Tirar realce'),
-                onTap: () => Navigator.pop(c, -1),
-              ),
-          ],
-        ),
-      ),
+    final escolha = await escolherCorRealce(
+      context,
+      podeTirar: existentes.isNotEmpty,
     );
     if (escolha == null || !mounted) return;
     if (escolha < 0) {
@@ -988,4 +945,58 @@ class _DelegadoPassosDeZoom implements PdfViewerZoomStepsDelegate {
 RegExp padraoDeBusca(String texto) => RegExp(
   texto.trim().split(RegExp(r'\s+')).map(RegExp.escape).join(r'\s+'),
   caseSensitive: false,
+);
+
+/// A folha com as cores de realce: devolve o índice da cor escolhida, -1 para
+/// tirar o realce (só com [podeTirar]) ou `null` se a pessoa desistiu. Usada
+/// no leitor de PDF e no painel de estudo, ao lado da Bíblia.
+Future<int?> escolherCorRealce(
+  BuildContext context, {
+  required bool podeTirar,
+}) => showModalBottomSheet<int>(
+  context: context,
+  showDragHandle: true,
+  builder: (c) => SafeArea(
+    child: Column(
+      mainAxisSize: MainAxisSize.min,
+      children: [
+        Padding(
+          padding: const EdgeInsets.fromLTRB(16, 0, 16, 8),
+          child: Text(
+            'Realçar o trecho',
+            style: Theme.of(c).textTheme.titleMedium,
+          ),
+        ),
+        Padding(
+          padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 4),
+          child: Wrap(
+            children: [
+              for (var i = 0; i < coresMarcacao.length; i++)
+                Padding(
+                  padding: const EdgeInsets.all(6),
+                  child: InkWell(
+                    customBorder: const CircleBorder(),
+                    onTap: () => Navigator.pop(c, i),
+                    child: Container(
+                      width: 36,
+                      height: 36,
+                      decoration: BoxDecoration(
+                        color: coresMarcacao[i].withValues(alpha: 0.9),
+                        shape: BoxShape.circle,
+                      ),
+                    ),
+                  ),
+                ),
+            ],
+          ),
+        ),
+        if (podeTirar)
+          ListTile(
+            leading: const Icon(Icons.format_color_reset_outlined),
+            title: const Text('Tirar realce'),
+            onTap: () => Navigator.pop(c, -1),
+          ),
+      ],
+    ),
+  ),
 );

@@ -2,6 +2,7 @@ import 'package:pdfrx/pdfrx.dart';
 
 import 'biblioteca.dart';
 import 'modelos.dart';
+import 'realces_trecho.dart';
 
 /// Lê do PDF baixado o texto de um trecho de Ellen G. White ou de um pioneiro.
 ///
@@ -50,6 +51,7 @@ class Trechos {
   /// Fecha o documento (antes de apagar o arquivo, por exemplo).
   Future<void> fechar(Obra obra) async {
     final d = _docs.remove(obra.id);
+    _mapas.clear();
     if (d != null) await (await d).dispose();
   }
 
@@ -91,6 +93,36 @@ class Trechos {
       _cache.remove(_cache.keys.first);
     }
     return resultado;
+  }
+
+  final _mapas = <int, MapaTrecho?>{};
+
+  /// Liga o texto do trecho às páginas do livro, para realçar no painel o
+  /// que fica realçado no livro (e mostrar ali os realces feitos no livro).
+  /// `null` se o livro não foi baixado ou o trecho não foi achado nele.
+  Future<MapaTrecho?> mapa(Trecho t) async {
+    if (_mapas.containsKey(t.id)) return _mapas[t.id];
+    final texto = await this.texto(t);
+    if (texto == null) return null;
+    final doc = await _documento(t.obra);
+    // As páginas do índice primeiro; depois as vizinhas (o plano B de
+    // [texto] procura até 5 páginas para cada lado).
+    final ordem = <int>{
+      for (final (pag, _, _) in t.segmentos) pag,
+      for (final d in const [0, 1, -1, 2, -2, 3, -3, 5, -5]) t.pagina + d,
+    };
+    final paginas = <int, String>{};
+    for (final p in ordem) {
+      if (p < 0 || p >= doc.pages.length) continue;
+      final txt = await doc.pages[p].loadStructuredText();
+      paginas[p + 1] = txt.fullText;
+    }
+    final m = alinharTrecho(texto, paginas);
+    _mapas[t.id] = m;
+    while (_mapas.length > _maxCache) {
+      _mapas.remove(_mapas.keys.first);
+    }
+    return m;
   }
 
   /// Plano B: acha a citação nas páginas vizinhas e devolve as frases em volta.
